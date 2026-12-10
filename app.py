@@ -26,3 +26,116 @@ def load_local_llm():
     model.to(device)
     model.eval()
     return tokenizer, model, device
+
+
+@st.cache_resource(show_spinner="Loading the synthetic NPCI banking dataset...")
+def load_database():
+    local_dir = snapshot_download(repo_id=DATASET_ID, repo_type="dataset")
+    matches = list(Path(local_dir).rglob("db.json"))
+    if not matches:
+        raise FileNotFoundError("Could not find db.json in the downloaded NPCI dataset.")
+    with matches[0].open("r", encoding="utf-8") as f:
+        db = json.load(f)
+    if not isinstance(db.get("customers"), dict) or not db["customers"]:
+        raise ValueError("The downloaded db.json does not contain a valid customers dictionary.")
+    return db
+
+
+def customer_record(customer_id, db):
+    customers = db.get("customers", {})
+    customer = customers.get(str(customer_id)) if isinstance(customers, dict) else None
+    return customer
+
+
+def related_records(customer_id, kind, db):
+    customer = customer_record(customer_id, db)
+    if not customer:
+        return []
+    collection_name = {"account": "accounts", "card": "cards", "transaction": "transactions"}.get(kind, kind)
+    collection = customer.get(collection_name, {})
+    if isinstance(collection, dict):
+        return [(str(record_id), record) for record_id, record in collection.items() if isinstance(record, dict)]
+    if isinstance(collection, list):
+        return [(str(i), record) for i, record in enumerate(collection) if isinstance(record, dict)]
+    return []
+
+
+def public_profile(customer_id, db):
+    customer = customer_record(customer_id, db)
+    if not customer:
+        return None
+    profile = customer.get("profile", {})
+    return {
+        "name": profile.get("name"),
+        "email": profile.get("email"),
+        "phone": profile.get("phone")
+    }
+
+
+def find_card_id(record, fallback=None):
+    return str(record.get("card_id") or record.get("cardId") or fallback or "")
+
+
+def customer_card_entry(card_id, customer_id, db):
+    customer = customer_record(customer_id, db)
+    if not customer:
+        return None, None
+    cards = customer.get("cards", {})
+    if not isinstance(cards, dict):
+        return None, None
+    for key, record in cards.items():
+        if isinstance(record, dict) and find_card_id(record, key) == str(card_id):
+            return key, record
+    return None, None
+
+
+def lookup_customer_service(customer_id, working_db):
+    customer = customer_record(customer_id, working_db)
+    if customer is None:
+        return {"ok": False, "error": "CUSTOMER_NOT_FOUND"}
+    return {
+        "ok": True,
+        "customer_id": customer_id,
+        "profile": public_profile(customer_id, working_db),
+        "accounts": [dict(record_id=k, **v) for k, v in related_records(customer_id, "account", working_db)],
+        "cards": [dict(record_id=k, **v) for k, v in related_records(customer_id, "card", working_db)]
+    }
+
+
+def lookup_card_service(card_id, customer_id, working_db):
+    key, record = customer_card_entry(card_id, customer_id, working_db)
+    if record is None:
+        return {"ok": False, "error": "CARD_NOT_FOUND"}
+    return {"ok": True, "card_id": str(card_id), "status": record.get("status")}
+
+
+def block_card_service(card_id, reason, customer_id, working_db):
+    key, record = customer_card_entry(card_id, customer_id, working_db)
+    if record is None:
+        return {"ok": False, "error": "CARD_NOT_FOUND"}
+    old_status = record.get("status")
+    if str(old_status).lower() in {"blocked", "permanently_blocked", "hotlisted", "closed"}:
+        return {"ok": False, "error": "CARD_ALREADY_BLOCKED", "status": old_status}
+    record["status"] = "BLOCKED"
+    record["block_reason"] = reason
+    record["mock_action_reference"] = "MOCK-" + uuid.uuid4().hex[:10].upper()
+    return {
+        "ok": True, "card_id": str(card_id), "previous_status": old_status,
+        "new_status": "BLOCKED", "action_reference": record["mock_action_reference"]
+    }
+
+
+def update_contact_service(customer_id, field, value, working_db):
+    customer = customer_record(customer_id, working_db)
+    if customer is None:
+        return {"ok": False, "error": "CUSTOMER_NOT_FOUND"}
+    if field not in {"email", "phone"}:
+        return {"ok": False, "error": "UNSUPPORTED_CONTACT_FIELD"}
+    customer.setdefault("profile", {})[field] = value
+    customer["profile"]["mock_contact_update_reference"] = "MOCK-" + uuid.uuid4().hex[:10].upper()
+    return {
+        "ok": True, "customer_id": customer_id, "updated_field": field,
+        "updated_value": value,
+        "action_reference": customer["profile"]["mock_contact_update_reference"]
+    }
+
