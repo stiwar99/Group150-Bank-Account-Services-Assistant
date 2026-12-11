@@ -139,3 +139,13 @@ def update_contact_service(customer_id, field, value, working_db):
         "action_reference": customer["profile"]["mock_contact_update_reference"]
     }
 
+
+def extract_email(text):
+    match = re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", text)
+    return match.group(0) if match else None
+
+
+def extract_phone(text):
+    # Extract a 10-digit Indian mobile-style number from the literal user message.
+    candidates = re.findall(r"(?<!\d)(?:\+91[\s-]?)?([6-9]\d{9})(?!\d)", text)
+    return candidates[0] if candidates else None
