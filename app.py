@@ -189,3 +189,12 @@ def classify_with_local_llm(user_text, tokenizer, model, device):
         intent = "unknown"
     allowed = {"profile_lookup", "card_status", "block_card", "update_email", "update_phone", "unknown"}
     return (intent if intent in allowed else "unknown"), generated
+class BankAssistant:
+    YES = {"yes", "yes confirm", "confirm", "proceed", "do it", "haan", "ha"}
+    NO = {"no", "cancel", "don't", "dont", "no thanks"}
+
+    def __init__(self, customer_id, working_db):
+        self.customer_id = customer_id
+        self.working_db = working_db
+        self.pending = None
+        self.last_result = None
