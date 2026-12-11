@@ -56,12 +56,15 @@ The language model does not directly execute banking operations. Python controls
 ## Project Structure
 
 ```text
-Group150-Bank-Account-Services-Assistant/
+Group_150_A1_PhaseI_Repository/
 │
 ├── app.py
-├── Bank_Assistant_Implementation_and_Evaluation.ipynb
 ├── requirements.txt
-└── README.md
+├── README.md
+├── Bank_Assistant_Implementation_and_Evaluation.ipynb
+│
+└── tests/
+    └── test_assistant.py
 ```
 
 ## Setup and Execution
