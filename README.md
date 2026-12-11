@@ -78,12 +78,12 @@ cd Group_150_A1_PhaseI_Repository
 
 2. Create and activate a virtual environment (recommended)
 
-macOS / Linux:
+- macOS / Linux:
 
 python3 -m venv venv
 source venv/bin/activate
 
-Windows:
+- Windows:
 
 python -m venv venv
 venv\Scripts\activate
@@ -104,7 +104,7 @@ The project includes automated functional tests implemented using Pytest.
 
 The test file is:
 
-tests/A1_test_assistant.py
+### tests/A1_test_assistant.py
 
 Run the tests from the repository root:
 
@@ -112,21 +112,14 @@ python -m pytest tests/A1_test_assistant.py -v
 
 The automated tests cover:
 
-Customer profile lookup.
-
-Card status lookup.
-
-Card blocking with confirmation.
-
-Card blocking cancellation without modifying card status.
-
-Contact detail updates with confirmation.
-
-Invalid email validation.
-
-Unknown customer handling.
-
-Prevention of repeated blocking of an already-blocked card.
+- Customer profile lookup.
+- Card status lookup.
+- Card blocking with confirmation.
+- Card blocking cancellation without modifying card status.
+- Contact detail updates with confirmation.
+- Invalid email validation.
+- Unknown customer handling.
+- Prevention of repeated blocking of an already-blocked card.
 
 The implementation notebook also contains conversational scenarios, experiments, and additional evaluation evidence.
 
