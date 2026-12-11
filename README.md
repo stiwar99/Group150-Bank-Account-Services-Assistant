@@ -25,6 +25,7 @@ The application supports account information lookup, card status enquiries, card
 - Qwen2.5-0.5B-Instruct
 - Pandas
 - Jupyter Notebook
+- PyTest
 
 ## Dataset
 
@@ -61,6 +62,7 @@ Group_150_A1_PhaseI_Repository/
 ├── app.py
 ├── requirements.txt
 ├── README.md
+├── .gitignore
 ├── Bank_Assistant_Implementation_and_Evaluation.ipynb
 │
 └── tests/
@@ -69,21 +71,66 @@ Group_150_A1_PhaseI_Repository/
 
 ## Setup and Execution
 
-Install the required dependencies:
+1. Clone the repository
 
-```bash
-pip install -r requirements.txt
-```
+git clone https://github.com/stiwar99/Group_150_A1_PhaseI_Repository.git
+cd Group_150_A1_PhaseI_Repository
 
-Run the Streamlit application:
+2. Create and activate a virtual environment (recommended)
 
-```bash
+macOS / Linux:
+
+python3 -m venv venv
+source venv/bin/activate
+
+Windows:
+
+python -m venv venv
+venv\Scripts\activate
+
+3. Install dependencies
+
+python -m pip install -r requirements.txt
+
+4. Run the Streamlit application
+
 streamlit run app.py
-```
 
 Open the local URL displayed in the terminal to access the application.
 
 ## Testing
+
+The project includes automated functional tests implemented using Pytest.
+
+The test file is:
+
+tests/A1_test_assistant.py
+
+Run the tests from the repository root:
+
+python -m pytest tests/A1_test_assistant.py -v
+
+The automated tests cover:
+
+Customer profile lookup.
+
+Card status lookup.
+
+Card blocking with confirmation.
+
+Card blocking cancellation without modifying card status.
+
+Contact detail updates with confirmation.
+
+Invalid email validation.
+
+Unknown customer handling.
+
+Prevention of repeated blocking of an already-blocked card.
+
+The implementation notebook also contains conversational scenarios, experiments, and additional evaluation evidence.
+
+## Scenarios
 
 The project includes conversational scenarios and functional tests covering:
 
