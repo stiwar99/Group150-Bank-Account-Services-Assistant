@@ -149,3 +149,43 @@ def extract_phone(text):
     # Extract a 10-digit Indian mobile-style number from the literal user message.
     candidates = re.findall(r"(?<!\d)(?:\+91[\s-]?)?([6-9]\d{9})(?!\d)", text)
     return candidates[0] if candidates else None
+
+
+def classify_with_local_llm(user_text, tokenizer, model, device):
+    """LLM only classifies intent. Exact IDs/contact values are validated from the user text."""
+    system = (
+        "You classify requests for a synthetic banking assistant. "
+        "Return ONLY one JSON object with key intent. "
+        "Allowed intents: profile_lookup, card_status, block_card, update_email, update_phone, unknown. "
+        "Do not invent or return customer data, card IDs, email addresses, or phone numbers."
+    )
+    prompt = (
+        f"{system}\nUser message: {user_text}\n"
+        'JSON response example: {"intent":"profile_lookup"}\nJSON:'
+    )
+    messages = [{"role": "user", "content": prompt}]
+    rendered = tokenizer.apply_chat_template(
+        messages, tokenize=False, add_generation_prompt=True
+    )
+    inputs = tokenizer(rendered, return_tensors="pt").to(device)
+    with torch.inference_mode():
+        output = model.generate(
+            **inputs,
+            max_new_tokens=60,
+            do_sample=False,
+            pad_token_id=tokenizer.eos_token_id
+        )
+    generated = tokenizer.decode(
+        output[0][inputs["input_ids"].shape[1]:],
+        skip_special_tokens=True
+    )
+    match = re.search(r"\{.*?\}", generated, re.S)
+    if not match:
+        return "unknown", generated
+    try:
+        parsed = json.loads(match.group(0))
+        intent = parsed.get("intent", "unknown")
+    except Exception:
+        intent = "unknown"
+    allowed = {"profile_lookup", "card_status", "block_card", "update_email", "update_phone", "unknown"}
+    return (intent if intent in allowed else "unknown"), generated
