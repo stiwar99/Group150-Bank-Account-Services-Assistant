@@ -249,8 +249,8 @@ class BankAssistant:
         if result.get("error") == "CARD_ALREADY_BLOCKED":
             return f"Card {result.get('card_id', pending.get('card_id'))} is already blocked. No change was made."
         return "The mock service could not complete the action. " + json.dumps(result)
-        
-def handle_pending(self, text):
+
+    def handle_pending(self, text):
         t = text.strip().lower()
         pending = self.pending
         if pending["action"] == "select_card":
