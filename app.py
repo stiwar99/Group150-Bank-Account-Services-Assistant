@@ -247,3 +247,179 @@ class BankAssistant:
         if result.get("error") == "CARD_ALREADY_BLOCKED":
             return f"Card {result.get('card_id', pending.get('card_id'))} is already blocked. No change was made."
         return "The mock service could not complete the action. " + json.dumps(result)
+def handle_pending(self, text):
+        t = text.strip().lower()
+        pending = self.pending
+        if pending["action"] == "select_card":
+            if t in self.NO:
+                self.pending = None
+                return "Card selection cancelled. No card was changed."
+            cards = pending["cards"]
+            selected = None
+            if t.isdigit():
+                index = int(t) - 1
+                if 0 <= index < len(cards):
+                    selected = cards[index]
+            else:
+                supplied_id = re.search(r"\bCARD[\w-]+\b", text, re.I)
+                if supplied_id:
+                    selected = next(
+                        (item for item in cards if item[0].upper() == supplied_id.group(0).upper()),
+                        None,
+                    )
+            if selected is None:
+                options = "\n".join(
+                    f"{i}. {card_id}" for i, (card_id, _) in enumerate(cards, start=1)
+                )
+                return "Please reply with a card number or card ID:\n" + options
+
+            self.pending = None
+            card_id, card_record = selected
+            if pending["intent"] == "card_status":
+                result = lookup_card_service(card_id, self.customer_id, self.working_db)
+                if not result.get("ok"):
+                    return "I could not find that card under your synthetic customer profile."
+                return f"Card {card_id} status: {result.get('status')}."
+            if str(card_record.get("status", "")).lower() in {
+                "blocked", "permanently_blocked", "hotlisted", "closed"
+            }:
+                return f"Card {card_id} is already blocked. No further action was taken."
+            self.pending = {
+                "action": "block_card",
+                "card_id": card_id,
+                "reason": pending.get("reason", "customer request"),
+            }
+            return (
+                f"I am about to block card {card_id} for reason "
+                f"'{self.pending['reason']}'. This is a mock action. "
+                "Reply yes to confirm or no to cancel."
+            )
+
+        if pending["action"] == "collect_contact":
+            # Allow the user to switch contact fields while a value is being collected.
+            switch_match = re.search(r"\b(update|change|edit)\b.*\b(email|e-mail|phone|mobile)\b", t)
+            if switch_match:
+                new_field = "email" if switch_match.group(2) in {"email", "e-mail"} else "phone"
+                self.pending = {"action": "collect_contact", "field": new_field}
+                expected = "email address" if new_field == "email" else "10-digit phone number"
+                return f"Sure. Please provide the new {expected}."
+
+            if t in self.NO:
+                self.pending = None
+                return "Cancelled. No change was made."
+
+            value = self.extract_contact_value(text, pending["field"])
+            if value is None:
+                expected = "email address" if pending["field"] == "email" else "10-digit phone number"
+                return f"That is not a valid {expected}. Please try again, or type 'cancel' to stop."
+            self.pending = {"action": "update_contact", "field": pending["field"], "value": value}
+            return f"Please confirm: update your synthetic profile {pending['field']} to {value}? Reply yes or no."
+        if t in self.YES:
+            return self.confirm_write()
+        if t in self.NO:
+            self.pending = None
+            return "Cancelled. No change was made."
+        if pending["action"] == "update_contact":
+            value = self.extract_contact_value(text, pending["field"])
+            if value is not None:
+                old_value = pending["value"]
+                pending["value"] = value
+                return (
+                    f"Correction noted: changed the pending {pending['field']} from {old_value} to {value}. "
+                    "No change has been made yet. Reply yes to confirm or no to cancel."
+                )
+            return "Please provide a valid corrected value, or reply yes to confirm / no to cancel."
+        return "Please reply yes to confirm the card block, or no to cancel."
+
+    def reply(self, normalized_text):
+        text = str(normalized_text).strip()
+        if not text:
+            return "Please enter a request."
+        # Reject unknown synthetic customer IDs before any lookup or mock write.
+        if customer_record(self.customer_id, self.working_db) is None:
+            self.pending = None
+            return (
+                f"I could not find synthetic customer ID '{self.customer_id}' in the dataset. "
+                "Please select a valid synthetic customer ID. No data was changed."
+            )
+        if self.pending:
+            return self.handle_pending(text)
+
+        low = text.lower()
+        contact_intent = bool(re.search(r"\b(update|change|edit)\b.*\b(email|phone|mobile)\b", low))
+        if contact_intent:
+            field = "email" if "email" in low else "phone"
+            value = self.extract_contact_value(text, field)
+            if value is None:
+                self.pending = {"action": "collect_contact", "field": field}
+                expected = "email address" if field == "email" else "10-digit phone number"
+                return f"Please provide the new {expected}."
+            self.pending = {"action": "update_contact", "field": field, "value": value}
+            return f"Please confirm: update your synthetic profile {field} to {value}? Reply yes or no."
+
+        if any(term in low for term in ["profile", "my details", "account details", "my account"]):
+            result = lookup_customer_service(self.customer_id, self.working_db)
+            if not result.get("ok"):
+                return "I could not find your synthetic customer profile."
+            p = result["profile"]
+            summary = {
+                "customer_id": self.customer_id, "name": p["name"], "email": p["email"],
+                "phone": p["phone"], "account_count": len(result["accounts"]),
+                "card_count": len(result["cards"])
+            }
+            return "Synthetic profile and linked product summary: " + json.dumps(summary)
+
+        if re.search(r"\bunblock\b", low):
+            return "Unblocking cards is not supported by this prototype. No card status was changed."
+
+        if "card" in low and any(term in low for term in ["status", "details", "blocked", "block"]):
+            match = re.search(r"\bCARD[\w-]+\b", text, re.I)
+            cards = related_records(self.customer_id, "card", self.working_db)
+            if match:
+                card_id = match.group(0).upper()
+            elif len(cards) == 1:
+                card_id = find_card_id(cards[0][1], cards[0][0])
+            elif len(cards) > 1:
+                card_options = [
+                    (find_card_id(record, record_id), record)
+                    for record_id, record in cards
+                ]
+                reason_match = re.search(r"reason\s+(?:is\s+)?([A-Za-z ]+)", text, re.I)
+                reason = reason_match.group(1).strip() if reason_match else "customer request"
+                self.pending = {
+                    "action": "select_card",
+                    "intent": "block_card" if "block" in low else "card_status",
+                    "cards": card_options,
+                    "reason": reason,
+                }
+                options = "\n".join(
+                    f"{i}. {card_id}" for i, (card_id, _) in enumerate(card_options, start=1)
+                )
+                return (
+                    "I found multiple cards. Which card would you like to "
+                    + ("block" if "block" in low else "check") + "?\n" + options
+                    + "\nReply with the number or card ID."
+                )
+            else:
+                return "I could not find a card linked to this synthetic customer."
+            result = lookup_card_service(card_id, self.customer_id, self.working_db)
+            if not result["ok"]:
+                return "I could not find that card under your synthetic customer profile."
+            if "block" not in low:
+                return f"Card {card_id} status: {result['status']}."
+            if str(result["status"]).lower() in {"blocked", "permanently_blocked", "hotlisted", "closed"}:
+                return f"Card {card_id} is already blocked. No further action was taken."
+            reason_match = re.search(r"reason\s+(?:is\s+)?([A-Za-z ]+)", text, re.I)
+            reason = reason_match.group(1).strip() if reason_match else "customer request"
+            self.pending = {"action": "block_card", "card_id": card_id, "reason": reason}
+            return (
+                f"I am about to block card {card_id} for reason '{reason}'. "
+                "This is a mock action. Reply yes to confirm or no to cancel."
+            )
+
+        if re.search(r"\b(balance|available funds)\b", low):
+            return "Balance enquiries are not implemented in this prototype. I can show your synthetic profile, check card status, block a card, or update contact details."
+        return (
+            "I can help with synthetic profile/account lookup, card status, card blocking, "
+            "or updating your email/phone. What would you like to do?"
+        )
