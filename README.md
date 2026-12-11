@@ -59,7 +59,7 @@ The language model does not directly execute banking operations. Python controls
 Group150-Bank-Account-Services-Assistant/
 │
 ├── app.py
-├── Group150_Bank_Assistant_LocalLLM_Streamlit.ipynb
+├── Bank_Assistant_Implementation_and_Evaluation.ipynb
 ├── requirements.txt
 └── README.md
 ```
