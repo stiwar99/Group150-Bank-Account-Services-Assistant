@@ -4,3 +4,4 @@ torch>=2.2
 huggingface_hub>=0.24
 pandas>=2.0
 ipython>=8.0
+pytest>=8.0
