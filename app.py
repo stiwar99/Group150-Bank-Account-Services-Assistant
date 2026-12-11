@@ -198,3 +198,52 @@ class BankAssistant:
         self.working_db = working_db
         self.pending = None
         self.last_result = None
+
+    def reset(self):
+        self.pending = None
+        self.last_result = None
+
+    def valid_email(self, value):
+        return bool(re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value.strip()))
+
+    def normalize_phone(self, value):
+        # Accept 10-digit Indian mobile numbers with an optional +91/91 prefix.
+        digits = re.sub(r"\D", "", value)
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        return digits if len(digits) == 10 and digits[0] in "6789" else None
+
+    def extract_contact_value(self, text, field):
+        if field == "email":
+            value = extract_email(text)
+            return value if value and self.valid_email(value) else None
+        return self.normalize_phone(text)
+
+    def confirm_write(self):
+        pending = self.pending
+        self.pending = None
+        if pending["action"] == "block_card":
+            result = block_card_service(
+                pending["card_id"], pending["reason"], self.customer_id, self.working_db
+            )
+        else:
+            result = update_contact_service(
+                self.customer_id, pending["field"], pending["value"], self.working_db
+            )
+        self.last_result = result
+        if result.get("ok"):
+            if pending["action"] == "block_card":
+                return (
+                    f"Your card {result['card_id']} has been successfully blocked. "
+                    f"Previous status: {result.get('previous_status')}. "
+                    f"Current status: {result.get('new_status')}. "
+                    f"Mock action reference: {result.get('action_reference')}."
+                )
+            return (
+                f"Your {result.get('updated_field')} has been successfully updated to "
+                f"{result.get('updated_value')}. "
+                f"Mock action reference: {result.get('action_reference')}."
+            )
+        if result.get("error") == "CARD_ALREADY_BLOCKED":
+            return f"Card {result.get('card_id', pending.get('card_id'))} is already blocked. No change was made."
+        return "The mock service could not complete the action. " + json.dumps(result)
