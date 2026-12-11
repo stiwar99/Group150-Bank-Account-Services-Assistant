@@ -64,7 +64,7 @@ Group_150_A1_PhaseI_Repository/
 ├── Bank_Assistant_Implementation_and_Evaluation.ipynb
 │
 └── tests/
-    └── test_assistant.py
+    └── A1_test_assistant.py
 ```
 
 ## Setup and Execution
